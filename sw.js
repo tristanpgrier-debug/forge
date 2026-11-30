@@ -1,5 +1,10 @@
-const C = "forge-v9";
-const A = ["./index.html","./manifest.json"];
+const C = "forge-v10";
+/* The scene photos are precached so the first offline open in a garage with no signal still
+   has its background. They are ~1.7 MB all in; addAll is all-or-nothing, so the catch keeps a
+   single failed image from leaving the app with no cache at all. */
+const A = ["./index.html","./manifest.json",
+  "./scenes/bluehour.jpg","./scenes/purple.jpg","./scenes/foglight.jpg","./scenes/backstreet.jpg",
+  "./scenes/crossing.jpg","./scenes/taillight.jpg","./scenes/traffic.jpg","./scenes/nightrun.jpg"];
 self.addEventListener("install", e => { self.skipWaiting();
   e.waitUntil(caches.open(C).then(c => c.addAll(A)).catch(()=>{})); });
 self.addEventListener("activate", e => { e.waitUntil(
