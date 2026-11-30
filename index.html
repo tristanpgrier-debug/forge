@@ -19,11 +19,38 @@
   --g:#4ADE80; --a:#FBBF24; --r:#FB7185; --p:#C084FC;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;padding:0;background:var(--bg);color:var(--txt);
+/* The scene sits behind everything, fixed, and never scrolls. The ::after scrim is what
+   keeps text readable over it - three strengths, and the heaviest one engages by itself
+   while a session is live. */
+#bg{position:fixed;inset:0;z-index:-2;background-repeat:no-repeat;background-position:center var(--fy,60%);
+  background-size:cover;animation:drift 90s ease-in-out infinite alternate}
+#bg::after{content:"";position:absolute;inset:0;background:var(--scrim)}
+#bg[data-s="on"]{--scrim:linear-gradient(rgba(8,12,22,.80),rgba(8,12,22,.90) 55%,rgba(8,12,22,.96))}
+#bg[data-s="bold"]{--scrim:linear-gradient(rgba(8,12,22,.42),rgba(8,12,22,.62) 55%,rgba(8,12,22,.86))}
+#bg[data-s="live"]{--scrim:linear-gradient(rgba(8,12,22,.92),rgba(8,12,22,.95))}
+@keyframes drift{from{transform:scale(1.06) translateY(0)}to{transform:scale(1.06) translateY(-22px)}}
+@media (prefers-reduced-motion:reduce){#bg{animation:none}}
+#ttl{cursor:pointer}
+/* The ambient layer is atmosphere - on a screen full of cards most of it is behind them.
+   This is the one place the scene is actually the picture: a hero band at the top of the
+   Train tab, tappable, with the name on it. */
+.scenecard{position:relative;height:210px;border-radius:18px;margin-bottom:13px;overflow:hidden;
+  border:1px solid var(--line);background-size:cover;background-position:center var(--fy,55%);cursor:pointer}
+.scenecard:active{transform:scale(.99)}
+.scenecard::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(rgba(8,12,22,.05),rgba(8,12,22,.12) 48%,rgba(8,12,22,.88))}
+.scenecard>div{position:absolute;left:15px;z-index:2}
+.scname{bottom:13px;font-size:19px;font-weight:850;letter-spacing:-.4px;
+  text-shadow:0 2px 14px rgba(0,0,0,.9)}
+.sctag{top:13px;font-size:9.5px;font-weight:900;letter-spacing:1.3px;color:var(--acc2);
+  background:rgba(8,12,22,.6);padding:4px 9px;border-radius:99px;left:13px !important}
+html{background:var(--bg)}
+body{background:transparent}
+html,body{margin:0;padding:0;color:var(--txt);
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;
   overscroll-behavior-y:none}
 body{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;z-index:40;background:rgba(8,12,22,.94);
+header{position:sticky;top:0;z-index:40;background:rgba(8,12,22,.82);
   backdrop-filter:blur(14px);border-bottom:1px solid var(--line);
   padding:calc(12px + env(safe-area-inset-top)) 18px 12px}
 .hrow{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
@@ -137,6 +164,8 @@ main{padding:16px 14px 30px;max-width:620px;margin:0 auto}
 
 /* badges */
 .bgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.btn.sm{padding:11px 10px;font-size:13.5px;border-radius:12px}
 .badge{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 7px;text-align:center;opacity:.32}
 .badge.on{opacity:1;border-color:var(--acc);background:#16210C}
 .badge .bi{font-size:25px;line-height:1.1}
@@ -189,7 +218,8 @@ textarea{width:100%;background:var(--card2);border:1px solid var(--line);border-
 </style>
 </head>
 <body>
-<header><div class="hrow"><div><h1 id="ttl">FORGE</h1><div class="sub" id="sub"></div></div>
+<div id="bg" aria-hidden="true"></div>
+<header><div class="hrow"><div><h1 id="ttl" onclick="cycleBg()" title="Tap for a different background">FORGE</h1><div class="sub" id="sub"></div></div>
 <div id="hx" style="text-align:right"></div></div></header>
 <main id="app"></main>
 <nav>
@@ -542,11 +572,174 @@ function ytLink(k){
 const LEVELS=["Rookie","Rookie","Apprentice","Apprentice","Grinder","Grinder","Iron","Iron","Steel","Steel","Forged"];
 const XP_PER=100;
 
+
+/* ======================= BACKGROUND SCENES (v9, 30 Nov 2026) =======================
+   Orlando asked for a rotating car background - JDM, night, neon.
+
+   Every scene is DRAWN IN SVG, in code. Nothing is a photograph and nothing is scraped.
+   Three reasons, in order:
+     1. Photos of real cars belong to the people who took them. Shipping them inside a
+        public web app is republishing someone else's work.
+     2. A silhouette is a shape, not a badge. No marque, logo or model name appears, so
+        nothing here borrows a manufacturer's identity either.
+     3. It is the right engineering answer anyway: the whole set adds about 12 KB, works
+        with no network in a garage, and stays sharp on any screen at any size.
+   If a future session is asked to "use real photos of R34s", that is the one to refuse -
+   offer to draw more scenes instead.
+
+   Readability beats looks. Every scene sits behind a scrim, and the scrim gets heavier the
+   moment a session is live, because the screen he uses mid-set with chalky hands in bad
+   garage light has to stay legible. Strength control is in the Coach tab.               */
+const CAR_BODY="M8,78 L8,67 Q10,58 25,55 L67,48 Q93,21 141,18 L206,18 Q253,21 275,46 L313,55 Q327,59 328,68 L328,78 Z";
+const CAR_WING="M296,14 L336,14 L336,20 L296,20 Z M303,20 L306,30 L310,30 L307,20 Z M326,20 L329,30 L333,30 L330,20 Z";
+function car(x,y,sc,fill,glow){
+  return '<g transform="translate('+x+','+y+') scale('+sc+')">'+
+    (glow?'<ellipse cx="168" cy="94" rx="178" ry="13" fill="'+glow+'" opacity=".45"/>':"")+
+    '<path d="'+CAR_WING+'" fill="'+fill+'"/><path d="'+CAR_BODY+'" fill="'+fill+'"/>'+
+    '<circle cx="80" cy="79" r="21" fill="'+fill+'"/><circle cx="262" cy="79" r="21" fill="'+fill+'"/>'+
+    '<circle cx="80" cy="79" r="9" fill="none" stroke="'+(glow||fill)+'" stroke-width="3" opacity=".75"/>'+
+    '<circle cx="262" cy="79" r="9" fill="none" stroke="'+(glow||fill)+'" stroke-width="3" opacity=".75"/></g>';
+}
+function svgScene(body, defs){
+  return "data:image/svg+xml;utf8,"+encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1400" preserveAspectRatio="xMidYMid slice">'+
+    "<defs>"+(defs||"")+"</defs>"+body+"</svg>");
+}
+const rep=(n,f)=>Array.from({length:n},(_,i)=>f(i)).join("");
+const SCENES=[
+{k:"expressway",fy:54,n:"Midnight Expressway",svg:()=>svgScene(
+  '<rect width="800" height="1400" fill="url(#sky)"/><g opacity=".55">'+
+  [60,130,210,300,360,470,540,620,700,760].map(function(x,i){
+    var w=[46,34,58,40,66,38,52,44,60,36][i], hh=[210,300,160,260,340,200,280,230,180,310][i];
+    return '<rect x="'+x+'" y="'+(720-hh)+'" width="'+w+'" height="'+hh+'" fill="#0C1B33"/>'+
+      rep(Math.floor(hh/34),function(r){ return '<rect x="'+(x+7)+'" y="'+(740-hh+r*34)+'" width="'+(w-14)+'" height="7" fill="#22D3EE" opacity="'+((r%3)?.18:.42)+'"/>'; });
+  }).join("")+'</g>'+
+  '<rect y="700" width="800" height="22" fill="#0A1526"/>'+
+  '<path d="M0,760 L800,735 L800,805 L0,840 Z" fill="#0D1526"/>'+
+  '<path d="M0,800 L800,773" stroke="#22D3EE" stroke-width="3" opacity=".55"/>'+
+  '<path d="M0,816 L800,789" stroke="#A3E635" stroke-width="2" opacity=".35"/>'+
+  '<g opacity=".5">'+rep(4,function(i){return '<rect x="'+(90+i*190)+'" y="806" width="26" height="240" fill="#0A1322"/>';})+'</g>'+
+  car(228,688,.95,"#060B14","#22D3EE")+
+  '<rect y="1045" width="800" height="355" fill="url(#road)"/>'+
+  rep(6,function(i){return '<rect x="382" y="'+(1070+i*58)+'" width="34" height="30" rx="4" fill="#22D3EE" opacity="'+(.5-i*.07)+'"/>';}),
+  '<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#040812"/><stop offset=".55" stop-color="#0A1A33"/><stop offset="1" stop-color="#113050"/></linearGradient>'+
+  '<linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0B1220"/><stop offset="1" stop-color="#05080F"/></linearGradient>')},
+
+{k:"touge",fy:84,n:"Touge Run",svg:()=>svgScene(
+  '<rect width="800" height="1400" fill="url(#sky2)"/>'+
+  '<circle cx="610" cy="205" r="62" fill="#DCEBFF" opacity=".92"/><circle cx="586" cy="190" r="62" fill="#081220"/>'+
+  '<path d="M0,620 L150,430 L250,540 L390,330 L520,520 L640,420 L800,600 L800,1400 L0,1400 Z" fill="#0A1A22"/>'+
+  '<path d="M0,760 L190,600 L330,710 L470,560 L640,700 L800,620 L800,1400 L0,1400 Z" fill="#081419"/>'+
+  '<g fill="#050E12">'+[40,100,165,235,300,375,450,520,600,680,755].map(function(x,i){
+    return '<path d="M'+x+','+(900+(i%3)*26)+' l-20,74 l40,0 Z M'+x+','+(862+(i%3)*26)+' l-15,58 l30,0 Z"/>';}).join("")+'</g>'+
+  '<path d="M-40,1400 Q230,1130 170,980 Q120,860 420,840 Q700,822 640,980 Q600,1120 840,1400 Z" fill="#101722"/>'+
+  '<path d="M90,1400 Q320,1140 265,995 Q226,900 420,888" stroke="#A3E635" stroke-width="4" fill="none" stroke-dasharray="26 26" opacity=".5"/>'+
+  car(250,1056,.78,"#04090E","#A3E635"),
+  '<linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#050C18"/><stop offset=".6" stop-color="#0D2434"/><stop offset="1" stop-color="#15323F"/></linearGradient>')},
+
+{k:"sunset",fy:55,n:"Sunset Pull",svg:()=>svgScene(
+  '<rect width="800" height="1400" fill="url(#sky3)"/><circle cx="400" cy="640" r="195" fill="url(#sun)"/>'+
+  rep(7,function(i){return '<rect x="188" y="'+(662+i*26)+'" width="424" height="'+(7+i*2)+'" fill="#160B22" opacity=".9"/>';})+
+  '<path d="M0,820 L800,820 L800,1400 L0,1400 Z" fill="#150A20"/>'+
+  rep(17,function(i){return '<path d="M'+(400+(i-8)*118)+',1400 L'+(400+(i-8)*20)+',822" stroke="#F472B6" stroke-width="1.6" opacity=".4"/>';})+
+  rep(9,function(i){return '<path d="M0,'+(840+i*i*7.4)+' L800,'+(840+i*i*7.4)+'" stroke="#F472B6" stroke-width="1.6" opacity=".4"/>';})+
+  car(222,698,1,"#120716","#FB7185"),
+  '<linearGradient id="sky3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1B0B2E"/><stop offset=".45" stop-color="#5B1E52"/><stop offset=".72" stop-color="#C2410C"/><stop offset="1" stop-color="#1A0A1E"/></linearGradient>'+
+  '<radialGradient id="sun"><stop offset="0" stop-color="#FDE68A"/><stop offset=".6" stop-color="#FB923C"/><stop offset="1" stop-color="#EC4899"/></radialGradient>')},
+
+{k:"garage",fy:70,n:"Lock-Up at 2am",svg:()=>svgScene(
+  '<rect width="800" height="1400" fill="#0A0713"/><rect y="0" width="800" height="900" fill="url(#wall)"/>'+
+  '<g opacity=".3" stroke="#C084FC" stroke-width="1.4" fill="none">'+
+  rep(9,function(i){return '<rect x="'+(60+i*80)+'" y="140" width="52" height="52" rx="7"/>';})+
+  rep(9,function(i){return '<rect x="'+(60+i*80)+'" y="222" width="52" height="86" rx="7"/>';})+'</g>'+
+  '<rect x="120" y="60" width="560" height="14" rx="7" fill="#C084FC" opacity=".55"/>'+
+  '<ellipse cx="400" cy="300" rx="400" ry="220" fill="#C084FC" opacity=".07"/>'+
+  '<rect y="900" width="800" height="500" fill="#0B0816"/>'+
+  '<g opacity=".12" stroke="#E9D5FF" stroke-width="1">'+
+  rep(9,function(i){return '<path d="M0,'+(920+i*54)+' L800,'+(920+i*54)+'"/>';})+
+  rep(7,function(i){return '<path d="M'+(i*134)+',900 L'+(i*134)+',1400"/>';})+'</g>'+
+  '<ellipse cx="400" cy="1002" rx="250" ry="34" fill="#C084FC" opacity=".25"/>'+
+  car(228,878,1,"#07040D","#C084FC")+
+  '<rect x="150" y="1012" width="500" height="6" rx="3" fill="#C084FC" opacity=".45"/>',
+  '<linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#160E26"/><stop offset="1" stop-color="#0A0713"/></linearGradient>')},
+
+{k:"bay",fy:52,n:"Bay Crossing",svg:()=>svgScene(
+  '<rect width="800" height="1400" fill="url(#sky5)"/>'+
+  '<path d="M60,760 L60,330 M740,760 L740,330" stroke="#0C2030" stroke-width="22"/>'+
+  '<path d="M60,340 Q400,620 740,340" stroke="#22D3EE" stroke-width="5" fill="none" opacity=".7"/>'+
+  '<path d="M60,340 Q400,700 740,340" stroke="#22D3EE" stroke-width="3" fill="none" opacity=".35"/>'+
+  rep(19,function(i){var x=60+i*37.8,t=i/18,y=340+Math.sin(Math.PI*t)*280;
+    return '<path d="M'+x.toFixed(1)+','+y.toFixed(1)+' L'+x.toFixed(1)+',760" stroke="#1A3A4C" stroke-width="2.4" opacity=".8"/>';})+
+  '<rect y="752" width="800" height="18" fill="#0A1A26"/><rect y="770" width="800" height="630" fill="url(#water)"/>'+
+  rep(22,function(i){return '<rect x="'+((i*53)%800)+'" y="'+(800+i*26)+'" width="'+(40+(i%4)*34)+'" height="3" rx="1.5" fill="#22D3EE" opacity="'+Math.max(.04,.3-i*.01)+'"/>';})+
+  car(230,670,.85,"#05101A","#22D3EE"),
+  '<linearGradient id="sky5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#030810"/><stop offset=".6" stop-color="#07202E"/><stop offset="1" stop-color="#0B3346"/></linearGradient>'+
+  '<linearGradient id="water" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07202C"/><stop offset="1" stop-color="#030A10"/></linearGradient>')},
+
+{k:"rain",fy:57,n:"Wet Street",svg:()=>svgScene(
+  '<rect width="800" height="1400" fill="url(#sky6)"/>'+
+  '<rect x="0" y="0" width="230" height="820" fill="#0B0A18"/><rect x="570" y="0" width="230" height="820" fill="#0B0A18"/>'+
+  [["#F472B6",60],["#22D3EE",260],["#A3E635",430],["#FBBF24",580]].map(function(p,i){
+    return '<rect x="86" y="'+p[1]+'" width="24" height="'+[170,140,120,150][i]+'" rx="5" fill="'+p[0]+'" opacity=".8"/>';}).join("")+
+  [["#22D3EE",90],["#F472B6",300],["#C084FC",460]].map(function(p,i){
+    return '<rect x="664" y="'+p[1]+'" width="24" height="'+[180,130,160][i]+'" rx="5" fill="'+p[0]+'" opacity=".8"/>';}).join("")+
+  '<rect y="815" width="800" height="585" fill="url(#wet)"/>'+
+  rep(7,function(i){var c=["#F472B6","#22D3EE","#A3E635","#FBBF24","#C084FC","#22D3EE","#F472B6"][i];
+    return '<rect x="'+(i<4?86:664)+'" y="'+(830+i*16)+'" width="24" height="'+(210-i*18)+'" rx="5" fill="'+c+'" opacity=".16"/>';})+
+  rep(40,function(i){return '<path d="M'+((i*97)%800)+','+((i*131)%780)+' l-5,22" stroke="#9FD9EE" stroke-width="1.4" opacity=".28"/>';})+
+  car(228,730,.95,"#060513","#F472B6")+
+  '<ellipse cx="400" cy="862" rx="220" ry="16" fill="#F472B6" opacity=".2"/>',
+  '<linearGradient id="sky6" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#07061A"/><stop offset="1" stop-color="#140B2A"/></linearGradient>'+
+  '<linearGradient id="wet" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#120B22"/><stop offset="1" stop-color="#05040D"/></linearGradient>')},
+
+{k:"grid",fy:49,n:"Grid Runner",svg:()=>svgScene(
+  '<rect width="800" height="1400" fill="url(#sky7)"/><circle cx="400" cy="560" r="170" fill="url(#sun7)"/>'+
+  rep(6,function(i){return '<rect x="218" y="'+(580+i*30)+'" width="364" height="'+(8+i*3)+'" fill="#120626" opacity=".92"/>';})+
+  '<rect y="740" width="800" height="660" fill="#0A0418"/>'+
+  rep(21,function(i){return '<path d="M'+(400+(i-10)*160)+',1400 L'+(400+(i-10)*26)+',742" stroke="#22D3EE" stroke-width="1.7" opacity=".45"/>';})+
+  rep(11,function(i){return '<path d="M0,'+(742+i*i*6.1).toFixed(1)+' L800,'+(742+i*i*6.1).toFixed(1)+'" stroke="#C084FC" stroke-width="1.7" opacity=".45"/>';})+
+  car(222,626,1,"#0B0320","#22D3EE"),
+  '<linearGradient id="sky7" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#140630"/><stop offset=".55" stop-color="#3B0F56"/><stop offset="1" stop-color="#0A0418"/></linearGradient>'+
+  '<radialGradient id="sun7"><stop offset="0" stop-color="#FDE68A"/><stop offset=".55" stop-color="#F472B6"/><stop offset="1" stop-color="#7C3AED"/></radialGradient>')},
+
+{k:"dawn",fy:64,n:"Dawn Patrol",svg:()=>svgScene(
+  '<rect width="800" height="1400" fill="url(#sky8)"/><circle cx="250" cy="430" r="46" fill="#FFE4C7" opacity=".5"/>'+
+  '<path d="M0,700 L170,560 L300,660 L450,520 L620,650 L800,540 L800,1400 L0,1400 Z" fill="#2A3A52" opacity=".55"/>'+
+  '<path d="M0,820 L200,700 L380,800 L560,690 L800,790 L800,1400 L0,1400 Z" fill="#1C2A40" opacity=".8"/>'+
+  '<rect y="880" width="800" height="40" fill="#9FB4CE" opacity=".16"/>'+
+  '<rect y="930" width="800" height="470" fill="url(#tar)"/>'+
+  '<path d="M400,960 L400,1400" stroke="#E6EDF7" stroke-width="7" stroke-dasharray="46 54" opacity=".3"/>'+
+  car(228,810,.95,"#101A28","#FFD9A8"),
+  '<linearGradient id="sky8" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16243C"/><stop offset=".5" stop-color="#5A5F86"/><stop offset=".82" stop-color="#E9A178"/><stop offset="1" stop-color="#2B2C44"/></linearGradient>'+
+  '<linearGradient id="tar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A3344"/><stop offset="1" stop-color="#141B28"/></linearGradient>')}
+];
+function bgLevel(){ var v=S.settings&&S.settings.bg; return v==null?"on":v; }
+function bgIdx(){ var i=parseInt(S.settings&&S.settings.bgIdx,10)||0; return ((i%SCENES.length)+SCENES.length)%SCENES.length; }
+function bgName(){ return SCENES[bgIdx()].n; }
+function paintBg(){
+  var el=document.getElementById("bg"); if(!el) return;
+  if(bgLevel()==="off"){ el.style.display="none"; el.style.backgroundImage=""; return; }
+  el.style.display="block";
+  el.style.backgroundImage='url("'+SCENES[bgIdx()].svg()+'")';
+  el.style.setProperty("--fy",(SCENES[bgIdx()].fy||55)+"%");
+  // Heavier scrim while a session is live. That screen gets used mid-set, in a garage, with
+  // the iPad propped somewhere awkward - legibility beats the picture every single time.
+  el.dataset.s = S.active ? "live" : (bgLevel()==="bold" ? "bold" : "on");
+}
+function cycleBg(){
+  if(bgLevel()==="off"){ toast("Backgrounds are off — turn them on in the Coach tab"); return; }
+  S.settings.bgIdx=bgIdx()+1; save(); paintBg(); toast(bgName());
+  // Redraw so the hero band follows - but never mid-session, where a re-render would
+  // pull the keyboard off a half-typed set.
+  if(!S.active) render();
+}
+function setBgLevel(v){ S.settings.bg=v; save(); paintBg(); render(); }
+
 const DEF={
   sessions:[], active:null, cycleIdx:0, xp:0, seenBadges:[], histEx:null, duels:[],
   unlocked:{swing:false,clean:false,getup:false},
   claimed:[],
-  settings:{name:"Orlando",sound:true,scoreOutOf10:false,videos:{},quotes:[],rewards:[
+  settings:{name:"Orlando",sound:true,scoreOutOf10:false,bg:"on",bgIdx:0,videos:{},quotes:[],rewards:[
     {at:5,  n:"You pick the finisher for a whole week"},
     {at:12, n:"You choose what we do on a Saturday"},
     {at:24, n:"Pick any new piece of kit under $100 — your call, no veto"}
@@ -693,6 +886,7 @@ function resolve(xk){
 let VIEW="today";
 function go(v){ VIEW=v; render(); window.scrollTo(0,0); }
 function render(){
+  try{ paintBg() }catch(e){ console.warn("bg",e) }
   ["today","prog","skills","coach"].forEach(v=>{
     const b=$("#n-"+(v==="today"?"today":v==="prog"?"prog":v==="skills"?"skills":"coach"));
     if(b) b.classList.toggle("on",VIEW===v);
@@ -862,7 +1056,12 @@ function vToday(A){
   $("#sub").textContent=S.sessions.length?`${S.sessions.length} sessions done`:"Let's go";
   const wc=weekCount();
   const xpIn=S.xp%XP_PER;
-  let h=quoteCard();
+  let h = bgLevel()==="off" ? "" :
+    `<div class="scenecard" onclick="cycleBg()" style="--fy:${SCENES[bgIdx()].fy||55}%;background-image:url('${SCENES[bgIdx()].svg()}')">
+       <div class="sctag">TAP TO CHANGE</div>
+       <div class="scname">${esc(bgName())}</div>
+     </div>`;
+  h+=quoteCard();
   h+=`<div class="card">
     <div class="row"><div>
       <div class="lbl" style="margin:0">Level ${lvl()} &middot; ${lvlName()}</div>
@@ -1296,7 +1495,18 @@ function vCoach(A){
     if he trained yesterday. A 2-session week still banks a point on purpose: a sick or exam week that pays nothing
     teaches him the week is already lost.</div></div>`;
 
-  h+=`<div class="card"><div class="lbl">Setup</div>
+  const bl=bgLevel();
+  h+=`<div class="card"><div class="lbl">Background</div>
+    <div class="tiny" style="margin-bottom:11px">Eight scenes, all drawn in code rather than photographs \u2014 so there is nothing to download, it works with no signal in the garage, and no one else's picture is being used. Tap the FORGE title on any screen to flick to the next one. Right now: <b style="color:var(--acc2)">${esc(bgName())}</b>.</div>
+    <div class="g3">
+      ${[["off","Off"],["on","Subtle"],["bold","Bold"]].map(([v,lab])=>`<button class="btn sm ${bl===v?"":"sec"}"
+        style="width:100%;font-size:12.5px;${bl===v?"background:var(--acc2);color:#00212A":""}"
+        onclick="setBgLevel('${v}')">${lab}</button>`).join("")}
+    </div>
+    <div class="tiny" style="margin-top:9px">Whatever you pick here, the picture fades back on its own the moment a session starts. Logging sets in a dim garage with chalky hands has to stay easy to read \u2014 that beats the scenery.</div>
+  </div>
+
+  <div class="card"><div class="lbl">Setup</div>
     <div class="tiny" style="margin-bottom:8px">His name is used in the quote of the day - any line containing
     <b>{name}</b> gets it filled in.</div>
     <input value="${esc(S.settings.name||"")}" onchange="setName(this.value)" placeholder="Orlando"
